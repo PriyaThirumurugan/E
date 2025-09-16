@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lost & Found • Campus</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0; padding: 0;
+      background: #f4f9ff;
+      color: #333;
+    }
+    header {
+      text-align: center;
+      padding: 16px;
+      background: #2d89ef;
+      color: white;
+    }
+    header h1 { margin: 0; font-size: 26px; }
+    header p { margin: 4px 0 0; font-size: 14px; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px;
+      background: #fff;
+      box-shadow: 0 2px 4px rgba(0,0,0,.1);
+    }
+    .controls input, .controls select, .controls button {
+      padding: 8px;
+      font-size: 14px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+    }
+    .btn { cursor: pointer; border: none; }
+    .btn.primary { background: #2d89ef; color: white; }
+    .btn.login { background: #ff9800; color: white; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit,minmax(260px,1fr));
+      gap: 16px;
+      padding: 16px;
+    }
+    .card {
+      background: #fff;
+      border-radius: 10px;
+      padding: 12px;
+      box-shadow: 0 2px 6px rgba(0,0,0,.1);
+    }
+    .card img { width: 100%; border-radius: 6px; }
+    .report-info { font-size: 14px; margin-top: 8px; }
+    .id-tag {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 4px 6px;
+      background: #eee;
+      font-size: 12px;
+      border-radius: 6px;
+    }
+    /* Modal */
+    .modal {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.5);
+      justify-content: center; align-items: center;
+      z-index: 1000;
+    }
+    .modal.show { display: flex; }
+    .modal-content {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      width: 90%; max-width: 320px;
+    }
+    .modal-content h2 { margin-top: 0; }
+    .modal-content input { width: 100%; margin: 6px 0; padding: 8px; }
+    .modal-content button { width: 100%; margin-top: 8px; padding: 10px; }
+    .toast {
+      position: fixed; bottom: 20px; left: 50%;
+      transform: translateX(-50%);
+      background: #333; color: #fff;
+      padding: 10px 16px; border-radius: 6px;
+      opacity: 0; transition: opacity .3s;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>📦 Lost & Found • Campus</h1>
+    <p>Helping classmates stay connected ❤️</p>
+  </header>
+
+  <div class="controls">
+    <input id="search" placeholder="🔍 Search name, desc, location, reporter">
+    <select id="typeFilter">
+      <option value="all">All</option>
+      <option value="lost">Lost ❌</option>
+      <option value="found">Found ✅</option>
+    </select>
+    <select id="sortFilter">
+      <option value="newest">Newest</option>
+      <option value="oldest">Oldest</option>
+    </select>
+    <button class="btn primary" onclick="openReportModal()">➕ Report</button>
+    <button class="btn login" onclick="openAuthModal()">🔐 Login</button>
+  </div>
+
+  <div class="grid" id="reportGrid"></div>
+
+  <!-- Report Modal -->
+  <div class="modal" id="reportModal">
+    <div class="modal-content">
+      <h2>➕ New Report</h2>
+      <select id="reportType">
+        <option value="lost">Lost ❌</option>
+        <option value="found">Found ✅</option>
+      </select>
+      <input id="itemName" placeholder="Item name">
+      <input id="location" placeholder="Location">
+      <input id="desc" placeholder="Description">
+      <input id="phone" placeholder="Phone number">
+      <input id="imageInput" type="file" accept="image/*">
+      <button class="btn primary" onclick="submitReport()">📤 Submit</button>
+      <button class="btn" onclick="closeReportModal()">❌ Cancel</button>
+    </div>
+  </div>
+
+  <!-- Auth Modal -->
+  <div class="modal" id="authModal">
+    <div class="modal-content">
+      <h2>🔐 Login / Register</h2>
+      <input id="authName" placeholder="Name">
+      <input id="authPhone" placeholder="Phone Number">
+      <input id="authPass" type="password" placeholder="Password">
+      <button class="btn primary" onclick="registerUser()">🆕 Register</button>
+      <button class="btn login" onclick="loginUser()">🔑 Login</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+  let currentUser = null;
+  const USERS_KEY = "lf_users";
+  const REPORTS_KEY = "lf_reports";
+
+  function showToast(msg){
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    setTimeout(()=>t.classList.remove("show"),2000);
+  }
+
+  function openAuthModal(){ document.getElementById("authModal").classList.add("show"); }
+  function closeAuthModal(){ document.getElementById("authModal").classList.remove("show"); }
+
+  function registerUser(){
+    const name = document.getElementById("authName").value.trim();
+    const phone = document.getElementById("authPhone").value.trim();
+    const pass = document.getElementById("authPass").value.trim();
+    if(!name||!phone||!pass) return alert("Fill all fields");
+    let users = JSON.parse(localStorage.getItem(USERS_KEY)||"[]");
+    if(users.find(u=>u.name===name)) return alert("Name already exists!");
+    users.push({name,phone,pass});
+    localStorage.setItem(USERS_KEY, JSON.stringify(users));
+    alert("✅ Registered. Now login.");
+  }
+
+  function loginUser(){
+    const name = document.getElementById("authName").value.trim();
+    const pass = document.getElementById("authPass").value.trim();
+    let users = JSON.parse(localStorage.getItem(USERS_KEY)||"[]");
+    const user = users.find(u=>u.name===name && u.pass===pass);
+    if(!user) return alert("❌ Invalid login");
+    currentUser = user;
+    closeAuthModal();
+    showToast("Welcome, "+name+" 👋");
+  }
+
+  function openReportModal(){
+    if(!currentUser) return showToast("🔐 Please login first!");
+    document.getElementById("reportModal").classList.add("show");
+  }
+  function closeReportModal(){ document.getElementById("reportModal").classList.remove("show"); }
+
+  function submitReport(){
+    const type = document.getElementById("reportType").value;
+    const item = document.getElementById("itemName").value;
+    const loc = document.getElementById("location").value;
+    const desc = document.getElementById("desc").value;
+    const phone = document.getElementById("phone").value;
+    const imgFile = document.getElementById("imageInput").files[0];
+    if(!item||!loc||!desc||!phone) return alert("Fill all fields");
+    const id = "LF-"+new Date().toISOString().slice(0,10).replace(/-/g,"")+"-"+crypto.randomUUID().slice(0,8);
+
+    if(imgFile){
+      const reader = new FileReader();
+      reader.onload = function(){
+        saveReport(type,item,loc,desc,phone,id,reader.result);
+      }
+      reader.readAsDataURL(imgFile);
+    } else {
+      saveReport(type,item,loc,desc,phone,id,null);
+    }
+  }
+
+  function saveReport(type,item,loc,desc,phone,id,img){
+    let reports = JSON.parse(localStorage.getItem(REPORTS_KEY)||"[]");
+    reports.push({
+      type,item,loc,desc,phone,id,img,
+      reporter: currentUser.name,
+      rphone: currentUser.phone
+    });
+    localStorage.setItem(REPORTS_KEY, JSON.stringify(reports));
+    closeReportModal();
+    renderReports();
+    alert("✅ Report submitted!\n🆔 "+id+"\nKeep it safe.");
+  }
+
+  function renderReports(){
+    let reports = JSON.parse(localStorage.getItem(REPORTS_KEY)||"[]");
+    const grid = document.getElementById("reportGrid");
+    grid.innerHTML = "";
+    reports.forEach(r=>{
+      const div = document.createElement("div");
+      div.className = "card";
+      div.innerHTML = `
+        <span class="id-tag">🆔 ${r.id}</span>
+        ${r.img?`<img src="${r.img}">`:""}
+        <div class="report-info">
+          <strong>${r.type==="lost"?"❌ Lost":"✅ Found"}</strong><br>
+          📍 ${r.loc}<br>
+          📝 ${r.desc}<br>
+          👤 ${r.reporter} (Verified ✅) 📞 ${r.rphone}<br>
+          📅 ${new Date().toISOString().slice(0,10)}
+        </div>
+      `;
+      grid.appendChild(div);
+    });
+  }
+  renderReports();
+</script>
+</body>
+</html>
